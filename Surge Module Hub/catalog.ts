@@ -4,7 +4,7 @@ export const SITE = 'https://surge.roayc.com/'
 const KEY = 'surge-hub-catalog-v2'
 const WIDGET_KEY = 'surge-hub-widget-v1'
 /** 请求头带上脚本名：网站据此知道请求来自 Apple 设备上的 Scripting，安装次数才会计入 */
-export const HEADERS = { 'User-Agent': 'Surge Module Hub/1.2 (Scripting; iOS)' }
+export const HEADERS = { 'User-Agent': 'Surge Module Hub/1.2.1 (Scripting; iOS)' }
 export type Category = { id: string; name: string; icon: string; color: `#${string}` }
 export type Entry = { id: string; name: string; series: string; title: string; desc: string; author: string; category: string; updated: string; url: string; home: string; icon: string; installs: number; sec: Record<string, number>; hosts: string[]; hostCount: number; args: boolean }
 export type Catalog = { categories: Category[]; modules: Entry[]; updated: string; total: number }

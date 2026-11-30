@@ -1,5 +1,5 @@
 import {
-  Button, GeometryReader, HStack, Image, LazyVStack, Link, Navigation, NavigationLink, NavigationStack, Picker, ProgressView,
+  Button, GeometryReader, HStack, Image, LazyVStack, Link, Navigation, NavigationStack, Picker, ProgressView,
   RoundedRectangle, Script, ScrollView, Spacer, Text, TextField, VStack, Widget, useEffect, useState,
 } from 'scripting'
 import type { DynamicShapeStyle, LinearGradient } from 'scripting'
@@ -96,15 +96,21 @@ function Heading({ title }: { title: string }) {
   return <Text font={13} fontWeight="semibold" fontDesign={mono} foregroundStyle={muted} padding={{ top: 8 }}>{title}</Text>
 }
 
-function Detail({ entry, category }: { entry: Entry; category: Category }) {
+// 模块详情：和网站一样从底部弹出，可下拉关闭
+function Detail({ entry, category, onClose }: { entry: Entry; category: Category; onClose: () => void }) {
   const host = source(entry.url)
-  return <ScrollView navigationTitle="模块详情" navigationBarTitleDisplayMode="inline" background={bg}>
-    <VStack alignment="leading" spacing={12} padding={16} frame={{ maxWidth: 700 }}>
-      <VStack alignment="leading" spacing={14} padding={20} frame={wide} background={{ style: surface, shape: rounded(22) }} overlay={outline(22)}>
+  return <ScrollView background={surface} presentationDetents={[0.88, 'large']} presentationDragIndicator="visible"
+    presentationCornerRadius={22} presentationBackground={surface}>
+    <VStack alignment="leading" spacing={12} padding={{ horizontal: 22, top: 26, bottom: 30 }} frame={{ maxWidth: 640 }}>
+      <VStack alignment="leading" spacing={14} frame={wide}>
         <HStack alignment="top" spacing={14}>
           <Icon entry={entry} category={category} size={54} />
           <Titles entry={entry} category={category} large />
           <Spacer minLength={0} />
+          <Button buttonStyle="plain" action={onClose} accessibilityLabel="关闭">
+            <Image systemName="xmark" font={13} fontWeight="semibold" foregroundStyle={muted}
+              frame={{ width: 34, height: 34 }} background={{ style: sunk, shape: 'circle' }} />
+          </Button>
         </HStack>
         <Text font={15} fontDesign={mono} foregroundStyle={ink} lineSpacing={4} textSelection={true}>{entry.desc || '暂无模块简介'}</Text>
         {host ? <Button buttonStyle="plain" action={() => install(entry)}>
@@ -146,9 +152,9 @@ function Detail({ entry, category }: { entry: Entry; category: Category }) {
   </ScrollView>
 }
 
-function ModuleCard({ entry, category }: { entry: Entry; category: Category }) {
+function ModuleCard({ entry, category, onOpen }: { entry: Entry; category: Category; onOpen: (entry: Entry) => void }) {
   return <VStack alignment="leading" spacing={12} padding={16} frame={wide} background={{ style: surface, shape: rounded(18) }} overlay={outline(18)}>
-    <NavigationLink buttonStyle="plain" destination={<Detail entry={entry} category={category} />}>
+    <Button buttonStyle="plain" action={() => onOpen(entry)}>
       <VStack alignment="leading" spacing={10} frame={wide}>
         <HStack alignment="top" spacing={12}>
           <Icon entry={entry} category={category} />
@@ -157,7 +163,7 @@ function ModuleCard({ entry, category }: { entry: Entry; category: Category }) {
         </HStack>
         {entry.desc ? <Text font={14} fontDesign={mono} foregroundStyle={muted} lineLimit={2} lineSpacing={2} multilineTextAlignment="leading">{entry.desc.split('\n')[0]}</Text> : null}
       </VStack>
-    </NavigationLink>
+    </Button>
     <HStack spacing={14}>
       <Composition entry={entry} />
       {Object.keys(entry.sec).length ? null : <Spacer minLength={0} />}
@@ -182,6 +188,7 @@ function Home() {
   const [category, setCategory] = useState('all')
   const [mode, setMode] = useState<string>(Script.queryParameters?.mode === 'hot' ? 'hot' : 'latest')
   const [limit, setLimit] = useState(24)
+  const [selected, setSelected] = useState<Entry | null>(null)
   async function reload() {
     setLoading(true)
     try { setData(await sync()); setOffline(false) } catch { setOffline(true) } finally { setLoading(false) }
@@ -197,7 +204,14 @@ function Home() {
   const pick = (fn: () => void) => { fn(); setLimit(24) }
 
   return <ScrollView navigationTitle="Surge Module Hub" navigationBarTitleDisplayMode="inline" background={bg}
-    refreshable={reload} scrollDismissesKeyboard="interactively" toolbar={{ cancellationAction: <Button title="关闭" action={dismiss} /> }}>
+    refreshable={reload} scrollDismissesKeyboard="interactively" toolbar={{ cancellationAction: <Button title="关闭" action={dismiss} /> }}
+    sheet={{
+      isPresented: selected !== null,
+      onChanged: (shown: boolean) => { if (!shown) setSelected(null) },
+      content: selected
+        ? <Detail entry={selected} category={categoryFor(data, selected.category)} onClose={() => setSelected(null)} />
+        : <VStack />,
+    }}>
     <LazyVStack alignment="leading" spacing={14} padding={16} frame={{ maxWidth: 700 }}>
       <HStack spacing={9}>
         <Image filePath={logoPath} resizable frame={{ width: 26, height: 26 }} accessibilityHidden={true} />
@@ -246,7 +260,7 @@ function Home() {
         <Text font={16} fontWeight="bold" fontDesign={mono} foregroundStyle={ink}>{query.trim() ? `没有找到和“${query.trim()}”相关的模块` : '没有找到模块'}</Text>
         <Text font={13} fontDesign={mono} foregroundStyle={muted}>换个关键词试试，或者清除筛选后浏览全部模块。</Text>
       </VStack> : null}
-      {rows.slice(0, limit).map(m => <ModuleCard key={m.id} entry={m} category={categoryFor(data, m.category)} />)}
+      {rows.slice(0, limit).map(m => <ModuleCard key={m.id} entry={m} category={categoryFor(data, m.category)} onOpen={setSelected} />)}
       {limit < rows.length ? <Button title={`载入更多 · ${limit}/${rows.length}`} action={() => setLimit(limit + 24)} /> : null}
       <VStack alignment="leading" spacing={10} padding={{ vertical: 12 }}>
         <Button title="预览桌面小组件" systemImage="rectangle.on.rectangle" action={async () => { await Widget.preview({ family: 'systemMedium' }) }} />
