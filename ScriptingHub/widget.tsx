@@ -1,4 +1,4 @@
-import { HStack, Image, Script, Spacer, Text, VStack, Widget } from 'scripting'
+import { HStack, Image, Link, Script, Spacer, Text, VStack, Widget } from 'scripting'
 import type { DynamicShapeStyle } from 'scripting'
 import { formatDate, loadCatalog } from './catalog'
 import type { Catalog, Plugin } from './catalog'
@@ -14,6 +14,8 @@ const logoPath = `${Script.directory}/assets/logo.png`
 
 const popular = /^(热门|popular|hot)$/i.test((Widget.parameter ?? '').trim())
 const openURL = Script.createRunURLScheme('ScriptingHub', { mode: popular ? 'popular' : 'latest' })
+// 点某一行直接打开那个插件的详情
+const openPlugin = (id: number) => Script.createRunURLScheme('ScriptingHub', { mode: popular ? 'popular' : 'latest', id: String(id) })
 const mode = popular ? '热门' : '最新'
 
 function stamp(item: Plugin) {
@@ -49,7 +51,7 @@ function HubView({ snapshot, offline }: Catalog) {
   const plain = Widget.isTransparentMode || Widget.isBlurMode || Widget.isTransparentBackground
   const count = snapshot ? `${snapshot.total} 个插件${offline ? ' · 离线' : ''}` : (offline ? '暂无法连接' : '插件中心')
   return (
-    <VStack alignment="leading" spacing={0} widgetBackground={plain ? undefined : surface} widgetURL={openURL}
+    <VStack alignment="leading" spacing={0} widgetBackground={plain ? undefined : surface} widgetURL={small && featured ? openPlugin(featured.id) : openURL}
       frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
       <HStack spacing={7}>
         <Image filePath={logoPath} resizable frame={{ width: small ? 20 : 22, height: small ? 20 : 22 }}
@@ -75,7 +77,7 @@ function HubView({ snapshot, offline }: Catalog) {
         <>
           <Spacer minLength={4} />
           <VStack alignment="leading" spacing={large ? 9 : 6}>
-            {entries.map(item => <PluginRow key={item.id} item={item} detailed={large} />)}
+            {entries.map(item => <Link key={item.id} url={openPlugin(item.id)}><PluginRow item={item} detailed={large} /></Link>)}
           </VStack>
           <Spacer minLength={4} />
         </>
@@ -86,11 +88,12 @@ function HubView({ snapshot, offline }: Catalog) {
           <Spacer minLength={4} />
         </>
       )}
-      {!small ? <HStack spacing={4}>
+      {/* 用了按行链接后整体点击不再生效，底栏单独链接到列表 */}
+      {!small ? <Link url={openURL}><HStack spacing={4}>
         <Text font={10} fontWeight="medium" foregroundStyle={muted} lineLimit={1}>{count}</Text>
         <Spacer minLength={2} />
         <Image systemName="arrow.up.right" font={10} fontWeight="semibold" foregroundStyle={blue} />
-      </HStack> : null}
+      </HStack></Link> : null}
     </VStack>
   )
 }

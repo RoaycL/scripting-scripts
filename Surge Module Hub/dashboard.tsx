@@ -189,6 +189,13 @@ function Home() {
   const [mode, setMode] = useState<string>(Script.queryParameters?.mode === 'hot' ? 'hot' : 'latest')
   const [limit, setLimit] = useState(24)
   const [selected, setSelected] = useState<Entry | null>(null)
+  // 从小组件点某一行进来时带着模块 id：数据到了就直接弹出它的详情
+  const [linked, setLinked] = useState<string>(Script.queryParameters?.id ?? '')
+  useEffect(() => {
+    if (!linked || !data) return
+    const hit = data.modules.find(m => m.id === linked)
+    if (hit) { setSelected(hit); setLinked('') } else if (!loading) setLinked('')
+  }, [data, loading, linked])
   async function reload() {
     setLoading(true)
     try { setData(await sync()); setOffline(false) } catch { setOffline(true) } finally { setLoading(false) }
@@ -202,6 +209,13 @@ function Home() {
   const categories = [{ id: 'all', name: '全部', count: all.length },
     ...(data?.categories ?? []).map(c => ({ id: c.id, name: c.name, count: all.filter(m => m.category === c.id).length })).filter(c => c.count)]
   const pick = (fn: () => void) => { fn(); setLimit(24) }
+  // 和网站的默认视图一样：看全部、没搜索、按“最新”时按分类分组
+  const grouped = category === 'all' && !words.length && mode === 'latest'
+  const shown = rows.slice(0, limit)
+  const groups = grouped
+    ? [...(data?.categories ?? []).map(c => c.id), ''].map(id => ({ id, items: shown.filter(m => id ? m.category === id : !(data?.categories ?? []).some(c => c.id === m.category)) })).filter(g => g.items.length)
+    : [{ id: '__flat', items: shown }]
+  const legend = [...new Set(all.flatMap(m => Object.keys(m.sec)))].filter(k => parts[k] && k !== 'General' && k !== 'Host')
 
   return <ScrollView navigationTitle="Surge Module Hub" navigationBarTitleDisplayMode="inline" background={bg}
     refreshable={reload} scrollDismissesKeyboard="interactively" toolbar={{ cancellationAction: <Button title="关闭" action={dismiss} /> }}
@@ -249,18 +263,38 @@ function Home() {
         </Button>)}</HStack>
       </ScrollView>
       <Picker title="排序" pickerStyle="segmented" value={mode} onChanged={(value: string) => pick(() => setMode(value))}>
-        <Text tag="latest">最新</Text><Text tag="hot">热门</Text><Text tag="name">名称</Text>
+        <Text tag="latest">最新</Text><Text tag="hot">热门</Text><Text tag="updated">更新</Text><Text tag="name">名称</Text>
       </Picker>
-      {data ? <Text font={13} fontDesign={mono} foregroundStyle={muted}>
-        {`${rows.length} 个模块，来自 ${authors} 位作者${offline ? '（离线缓存）' : ''}`}
-      </Text> : null}
+      {data ? <VStack alignment="leading" spacing={6}>
+        <Text font={13} fontDesign={mono} foregroundStyle={muted}>
+          {`${rows.length} 个模块，来自 ${authors} 位作者${offline ? '（离线缓存）' : ''}`}
+        </Text>
+        {/* 成分条颜色说明，和网站列表上方的一样 */}
+        <ScrollView axes="horizontal" scrollIndicator="hidden">
+          <HStack spacing={12}>{legend.map(k => <HStack key={k} spacing={5}>
+            <Image systemName="square.fill" font={8} foregroundStyle={parts[k][1]} accessibilityHidden={true} />
+            <Text font={12} fontDesign={mono} foregroundStyle={muted}>{parts[k][0]}</Text>
+          </HStack>)}</HStack>
+        </ScrollView>
+      </VStack> : null}
       {!data && loading ? <ProgressView title="正在加载模块" /> : null}
       {!data && offline && !loading ? <Button title="无法连接，点按重试" action={reload} /> : null}
       {data && !rows.length ? <VStack spacing={6} padding={28} frame={{ maxWidth: 'infinity' }} background={{ style: surface, shape: rounded(18) }} overlay={outline(18)}>
         <Text font={16} fontWeight="bold" fontDesign={mono} foregroundStyle={ink}>{query.trim() ? `没有找到和“${query.trim()}”相关的模块` : '没有找到模块'}</Text>
         <Text font={13} fontDesign={mono} foregroundStyle={muted}>换个关键词试试，或者清除筛选后浏览全部模块。</Text>
       </VStack> : null}
-      {rows.slice(0, limit).map(m => <ModuleCard key={m.id} entry={m} category={categoryFor(data, m.category)} onOpen={setSelected} />)}
+      {groups.map(g => {
+        const c = categoryFor(data, g.id)
+        return <VStack key={g.id} alignment="leading" spacing={12} padding={grouped ? { top: 12 } : 0}>
+          {grouped ? <HStack spacing={10}>
+            <Image systemName={c.icon} font={14} foregroundStyle={c.color} frame={{ width: 30, height: 30 }}
+              background={{ style: wash(c.color), shape: rounded(9) }} accessibilityHidden={true} />
+            <Text font={20} fontWeight="heavy" fontDesign={mono} foregroundStyle={ink}>{c.name}</Text>
+            <Text font={14} fontDesign={mono} foregroundStyle={muted}>{String(all.filter(m => g.id ? m.category === g.id : !(data?.categories ?? []).some(k => k.id === m.category)).length)}</Text>
+          </HStack> : null}
+          {g.items.map(m => <ModuleCard key={m.id} entry={m} category={categoryFor(data, m.category)} onOpen={setSelected} />)}
+        </VStack>
+      })}
       {limit < rows.length ? <Button title={`载入更多 · ${limit}/${rows.length}`} action={() => setLimit(limit + 24)} /> : null}
       <VStack alignment="leading" spacing={10} padding={{ vertical: 12 }}>
         <Button title="预览桌面小组件" systemImage="rectangle.on.rectangle" action={async () => { await Widget.preview({ family: 'systemMedium' }) }} />

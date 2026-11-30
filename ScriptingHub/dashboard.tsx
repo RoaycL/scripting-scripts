@@ -3,8 +3,8 @@ import {
   Picker, ProgressView, RoundedRectangle, Script, ScrollView, Spacer, Text, TextField, VStack, Widget, useEffect, useState,
 } from 'scripting'
 import type { DynamicShapeStyle, LinearGradient } from 'scripting'
-import { SITE_URL, byPopular, cachedConfig, cachedDirectory, fetchConfig, fetchDirectory, formatDate, reportInstall } from './catalog'
-import type { Directory, DirectoryPlugin, SiteConfig } from './catalog'
+import { SITE_URL, byPopular, cachedConfig, cachedDirectory, fetchConfig, fetchDirectory, formatDate, previewPlugin, reportInstall, submitPlugin } from './catalog'
+import type { Directory, DirectoryPlugin, Preview, SiteConfig } from './catalog'
 
 // 配色取自 scripting.roayc.com 的默认（Apple）主题，日间/夜间各一套
 const paper = { light: '#F5F5F7', dark: '#000000' } satisfies DynamicShapeStyle
@@ -136,9 +136,10 @@ function Section({ title, children }: { title: string; children: any }) {
   </VStack>
 }
 
-function PluginDetail({ item }: { item: DirectoryPlugin }) {
+function PluginDetail({ item, onClose }: { item: DirectoryPlugin; onClose?: () => void }) {
   const host = sourceHost(item.url)
-  return <ScrollView navigationTitle="插件详情" navigationBarTitleDisplayMode="inline" background={paper}>
+  return <ScrollView navigationTitle="插件详情" navigationBarTitleDisplayMode="inline" background={paper}
+    toolbar={onClose ? { cancellationAction: <Button title="关闭" action={onClose} /> } : undefined}>
     <VStack alignment="leading" spacing={12} padding={16} frame={{ maxWidth: 680 }}>
       <VStack alignment="leading" spacing={14} padding={22} frame={wide} background={{ style: heroFill, shape: card }} overlay={outline()}>
         <HStack spacing={14}>
@@ -172,6 +173,60 @@ function PluginDetail({ item }: { item: DirectoryPlugin }) {
   </ScrollView>
 }
 
+// 投稿：先读取预览（名称、作者、版本，是否已收录），确认后提交到插件中心，和网站上的“提交插件”一样
+function SubmitView({ onClose, onSubmitted }: { onClose: () => void; onSubmitted: () => void }) {
+  const [url, setUrl] = useState('')
+  const [preview, setPreview] = useState<Preview | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function read() {
+    if (!url.trim()) return
+    setBusy(true); setError(''); setPreview(null)
+    try { setPreview(await previewPlugin(url)) } catch (e) { setError(String((e as Error)?.message ?? e)) } finally { setBusy(false) }
+  }
+  async function submit() {
+    if (!preview) return
+    setBusy(true); setError('')
+    try {
+      const result = await submitPlugin(preview.url)
+      await Dialog.alert({ title: result.existed ? '已经收录过了' : '提交成功', message: result.existed ? `「${result.name}」已在插件中心里。` : `「${result.name}」已加入插件中心。` })
+      onSubmitted()
+      onClose()
+    } catch (e) { setError(String((e as Error)?.message ?? e)) } finally { setBusy(false) }
+  }
+  const ref = (w: { id: number; name: string | null; author: string | null }) => `#${w.id} ${w.name || '未命名'}${w.author ? ` · ${w.author}` : ''}`
+
+  return <ScrollView navigationTitle="提交插件" navigationBarTitleDisplayMode="inline" background={paper}
+    toolbar={{ cancellationAction: <Button title="取消" action={onClose} /> }} scrollDismissesKeyboard="interactively">
+    <VStack alignment="leading" spacing={12} padding={16} frame={{ maxWidth: 680 }}>
+      <Section title="插件链接">
+        <Text font={13} foregroundStyle={muted}>任意网站的 .scripting / .zip 下载地址，或 GitHub 仓库、文件夹地址。</Text>
+        <TextField title="https://…" value={url} onChanged={(v: string) => { setUrl(v); setPreview(null); setError('') }}
+          textFieldStyle="roundedBorder" autocorrectionDisabled={true} keyboardType="URL" textInputAutocapitalization="never" submitLabel="go" onSubmit={read} />
+        <Button buttonStyle="plain" action={read}><SoftPill title={busy && !preview ? '读取中…' : '读取'} /></Button>
+      </Section>
+      {error ? <Text font={14} foregroundStyle="systemRed" padding={{ horizontal: 4 }}>{error}</Text> : null}
+      {preview ? <Section title={preview.existing ? '这个链接已经收录了' : '读取成功'}>
+        {preview.existing ? <Text font={14} foregroundStyle={ink}>{ref(preview.existing)}</Text> : <>
+          <Text font={17} fontWeight="bold" foregroundStyle={ink}>{preview.name || '未命名脚本'}{preview.version ? `  v${preview.version.replace(/^v/i, '')}` : ''}</Text>
+          {preview.author ? <Text font={13} foregroundStyle={muted}>{`作者 ${preview.author}`}</Text> : null}
+          {preview.description ? <Text font={14} foregroundStyle={muted} lineLimit={4}>{preview.description}</Text> : null}
+          {preview.similar.length ? <VStack alignment="leading" spacing={4}>
+            <Text font={13} fontWeight="semibold" foregroundStyle={ink}>站里有名字相近的插件，可能是它的旧地址：</Text>
+            {preview.similar.map(w => <Text key={w.id} font={13} foregroundStyle={muted}>{ref(w)}</Text>)}
+            <Text font={12} foregroundStyle={muted}>如果是同一个插件换了地址，联系站长更新即可，不用重复提交。</Text>
+          </VStack> : null}
+          <Button buttonStyle="plain" action={submit}>
+            <Text font={16} fontWeight="bold" foregroundStyle="white" frame={{ maxWidth: 'infinity' }} padding={{ vertical: 13 }}
+              background={{ style: blue, shape: 'capsule' }}>{busy ? '提交中…' : '提交到插件中心'}</Text>
+          </Button>
+        </>}
+      </Section> : null}
+    </VStack>
+  </ScrollView>
+}
+
 function DirectoryView() {
   const dismiss = Navigation.useDismiss()
   const [directory, setDirectory] = useState<Directory | null>(cachedDirectory())
@@ -181,6 +236,15 @@ function DirectoryView() {
   const [sort, setSort] = useState<string>(Script.queryParameters?.mode === 'popular' ? 'popular' : 'latest')
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(24)
+  const [submitting, setSubmitting] = useState(false)
+  const [opened, setOpened] = useState<DirectoryPlugin | null>(null)
+  // 从小组件点某一行进来时带着插件 id：数据到了就直接打开它的详情
+  const [linked, setLinked] = useState<string>(Script.queryParameters?.id ?? '')
+  useEffect(() => {
+    if (!linked || !directory) return
+    const hit = directory.items.find(item => String(item.id) === linked)
+    if (hit) { setOpened(hit); setLinked('') } else if (!busy) setLinked('')
+  }, [directory, busy, linked])
 
   async function reload() {
     setBusy(true)
@@ -205,8 +269,23 @@ function DirectoryView() {
   function updateQuery(value: string) { setQuery(value); setLimit(24) }
 
   return <ScrollView navigationTitle="ScriptingHub" navigationBarTitleDisplayMode="inline" background={paper}
-    toolbar={{ cancellationAction: <Button title="关闭" action={dismiss} /> }}
-    refreshable={reload} scrollDismissesKeyboard="interactively">
+    toolbar={{
+      cancellationAction: <Button title="关闭" action={dismiss} />,
+      primaryAction: <Button title="投稿" systemImage="plus" action={() => setSubmitting(true)} />,
+    }}
+    refreshable={reload} scrollDismissesKeyboard="interactively"
+    sheet={[
+      {
+        isPresented: submitting,
+        onChanged: setSubmitting,
+        content: <NavigationStack><SubmitView onClose={() => setSubmitting(false)} onSubmitted={() => { void reload() }} /></NavigationStack>,
+      },
+      {
+        isPresented: opened !== null,
+        onChanged: (shown: boolean) => { if (!shown) setOpened(null) },
+        content: opened ? <NavigationStack><PluginDetail item={opened} onClose={() => setOpened(null)} /></NavigationStack> : <VStack />,
+      },
+    ]}>
     <LazyVStack alignment="leading" spacing={14} padding={16} frame={{ maxWidth: 680 }}>
       <Brand />
       <Hero config={config} total={directory?.items.length ?? null} matches={matches.length} popular={popular} busy={busy} offline={offline} />

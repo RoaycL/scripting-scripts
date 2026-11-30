@@ -2,7 +2,7 @@ import { fetch } from 'scripting'
 
 export const SITE_URL = 'https://scripting.roayc.com/'
 /** 请求头里带上脚本名：网站据此识别来自 Scripting 的请求（访问统计不把它当爬虫） */
-export const HEADERS = { 'User-Agent': 'ScriptingHub/1.4 (Scripting; iOS)' }
+export const HEADERS = { 'User-Agent': 'ScriptingHub/1.5 (Scripting; iOS)' }
 const CACHE_KEY = 'catalog-snapshot-v1'
 const DIRECTORY_KEY = 'catalog-directory-v1'
 const CONFIG_KEY = 'site-config-v1'
@@ -169,4 +169,38 @@ export async function loadCatalog(popular = false): Promise<Catalog> {
     console.warn('ScriptingHub:', String(error))
     return { snapshot: previous, offline: true }
   }
+}
+
+// ---------- 投稿 ----------
+export type PreviewRef = { id: number; name: string | null; author: string | null }
+export type Preview = {
+  url: string; name: string | null; author: string | null; version: string | null; description: string | null
+  existing: PreviewRef | null; similar: PreviewRef[]
+}
+
+async function post(path: string, body: unknown) {
+  const response = await fetch(`${SITE_URL}${path}`, {
+    method: 'POST', timeout: 40,
+    headers: { ...HEADERS, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const data = await response.json().catch(() => null)
+  if (!data?.success) throw new Error(data?.message || (response.status === 429 ? '操作太频繁，请稍后再试' : `HTTP ${response.status}`))
+  return data.data
+}
+
+/** 读取链接里的脚本信息（不保存），并告诉你是否已收录、有没有名字相近的插件 */
+export async function previewPlugin(url: string): Promise<Preview> {
+  const d = await post('api/plugins/preview', { url: url.trim() })
+  const ref = (w: any): PreviewRef => ({ id: Number(w?.id), name: w?.name ?? null, author: w?.author ?? null })
+  return {
+    url: d.url, name: d.name ?? null, author: d.author ?? null, version: d.version ?? null, description: d.description ?? null,
+    existing: d.existing ? ref(d.existing) : null, similar: Array.isArray(d.similar) ? d.similar.map(ref) : [],
+  }
+}
+
+/** 提交到插件中心，返回收录后的名称和是否原本就已收录 */
+export async function submitPlugin(url: string): Promise<{ id: number; name: string; existed: boolean }> {
+  const d = await post('api/upload/submit', { url: url.trim() })
+  return { id: Number(d.id), name: String(d.name ?? ''), existed: d.existed === true }
 }

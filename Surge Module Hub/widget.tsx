@@ -1,4 +1,4 @@
-import { HStack, Image, Script, Spacer, Text, VStack, Widget } from 'scripting'
+import { HStack, Image, Link, Script, Spacer, Text, VStack, Widget } from 'scripting'
 import type { DynamicShapeStyle, LinearGradient } from 'scripting'
 import { cachedWidget, categoryFor, sorted, syncWidget, wash } from './catalog'
 import type { Catalog } from './catalog'
@@ -15,6 +15,8 @@ const logoPath = `${Script.directory}/assets/logo.png`
 
 const hot = /^(热门|hot|popular)$/i.test((Widget.parameter ?? '').trim())
 const open = Script.createRunURLScheme('Surge Module Hub', { mode: hot ? 'hot' : 'latest' })
+// 点某一行直接打开那个模块的详情弹窗
+const openModule = (id: string) => Script.createRunURLScheme('Surge Module Hub', { mode: hot ? 'hot' : 'latest', id })
 
 function WidgetView({ data, offline }: { data: Catalog | null; offline: boolean }) {
   const small = Widget.family === 'systemSmall'
@@ -22,7 +24,8 @@ function WidgetView({ data, offline }: { data: Catalog | null; offline: boolean 
   const list = sorted(data?.modules ?? [], hot ? 'hot' : 'latest').slice(0, small ? 1 : large ? 6 : 3)
   const plain = Widget.isTransparentMode || Widget.isBlurMode || Widget.isTransparentBackground
   const first = list[0]
-  return <VStack alignment="leading" spacing={0} widgetURL={open} widgetBackground={plain ? undefined : surface}
+  // 小号小组件只能整体点击：直接打开显示的那个模块；中号和大号每一行单独可点
+  return <VStack alignment="leading" spacing={0} widgetURL={small && first ? openModule(first.id) : open} widgetBackground={plain ? undefined : surface}
     frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
     <HStack spacing={6}>
       <Image filePath={logoPath} resizable frame={{ width: small ? 16 : 18, height: small ? 16 : 18 }} />
@@ -44,7 +47,7 @@ function WidgetView({ data, offline }: { data: Catalog | null; offline: boolean 
     : list.length ? <VStack alignment="leading" spacing={large ? 10 : 6}>
       {list.map(m => {
         const c = categoryFor(data, m.category)
-        return <HStack key={m.id} spacing={8}>
+        return <Link key={m.id} url={openModule(m.id)}><HStack spacing={8}>
           <Image systemName={c.icon} font={11} foregroundStyle={c.color} frame={{ width: 24, height: 24 }}
             background={{ style: wash(c.color), shape: { type: 'rect', cornerRadius: 7, style: 'continuous' } }} />
           <VStack alignment="leading" spacing={1}>
@@ -53,14 +56,15 @@ function WidgetView({ data, offline }: { data: Catalog | null; offline: boolean 
           </VStack>
           <Spacer minLength={3} />
           <Text font={10} fontDesign={mono} foregroundStyle={muted} monospacedDigit lineLimit={1}>{m.updated ? m.updated.slice(5) : c.name}</Text>
-        </HStack>
+        </HStack></Link>
       })}
     </VStack> : <Text font={13} fontDesign={mono} foregroundStyle={ink}>{offline ? '暂无法连接' : '暂无模块'}</Text>}
     <Spacer minLength={4} />
-    {!small ? <HStack spacing={4}>
+    {/* 用了按行链接后整体点击不再生效，底栏单独链接到列表 */}
+    {!small ? <Link url={open}><HStack spacing={4}>
       <Text font={10} fontDesign={mono} foregroundStyle={muted} lineLimit={1}>{data ? `${data.total} 个模块${offline ? ' · 离线' : ''}` : '模块收集站'}</Text>
       <Spacer minLength={1} /><Image systemName="arrow.up.right" font={9} fontWeight="semibold" foregroundStyle={btnSoftInk} />
-    </HStack> : null}
+    </HStack></Link> : null}
   </VStack>
 }
 
