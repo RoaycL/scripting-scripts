@@ -96,7 +96,7 @@ function HubView({ snapshot, offline }: Catalog) {
 }
 
 async function main() {
-  const catalog = await loadCatalog()
+  const catalog = await loadCatalog(popular)
   const minutes = catalog.offline ? 20 : 60
   Widget.present(<HubView {...catalog} />, {
     policy: 'after', date: new Date(Date.now() + minutes * 60_000),

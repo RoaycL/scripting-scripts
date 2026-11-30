@@ -1,6 +1,8 @@
 import { fetch } from 'scripting'
 
 export const SITE_URL = 'https://scripting.roayc.com/'
+/** 请求头里带上脚本名：网站据此识别来自 Scripting 的请求（访问统计不把它当爬虫） */
+export const HEADERS = { 'User-Agent': 'ScriptingHub/1.4 (Scripting; iOS)' }
 const CACHE_KEY = 'catalog-snapshot-v1'
 const DIRECTORY_KEY = 'catalog-directory-v1'
 const CONFIG_KEY = 'site-config-v1'
@@ -18,7 +20,7 @@ export function cachedConfig(): SiteConfig {
 }
 
 export async function fetchConfig(): Promise<SiteConfig> {
-  const response = await fetch(`${SITE_URL}api/config`, { timeout: 6 })
+  const response = await fetch(`${SITE_URL}api/config`, { timeout: 6, headers: HEADERS })
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   const body = await response.json()
   const data = body?.data ?? {}
@@ -92,7 +94,7 @@ export function byPopular(a: Plugin, b: Plugin) {
 }
 
 async function fetchRows(): Promise<Record<string, unknown>[]> {
-  const response = await fetch(`${SITE_URL}api/plugins`, { timeout: 8 })
+  const response = await fetch(`${SITE_URL}api/plugins`, { timeout: 8, headers: HEADERS })
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   const body = await response.json()
   if (body?.success !== true || !Array.isArray(body.data)) throw new Error('无效的插件列表')
@@ -122,20 +124,49 @@ export async function fetchDirectory(): Promise<Directory> {
   return directory
 }
 
-export async function loadCatalog(): Promise<Catalog> {
+/** 网站上的“安装”会给插件记一次安装次数，脚本里安装也一样记，热门榜才准 */
+export async function reportInstall(id: number) {
   try {
+    await fetch(`${SITE_URL}api/plugins/${id}/install`, { method: 'POST', timeout: 5, headers: HEADERS })
+  } catch { /* 记不上不影响安装 */ }
+}
+
+function cachedSnapshot(): Snapshot | null {
+  try { return Storage.get<Snapshot>(CACHE_KEY) } catch { return null }
+}
+
+// 小组件只要前几条：优先用网站的精简接口（几 KB），网站还没有这个接口时退回整份列表
+async function fetchTop(popular: boolean): Promise<{ total: number; items: Plugin[] }> {
+  try {
+    const response = await fetch(`${SITE_URL}api/plugins/widget?sort=${popular ? 'popular' : 'latest'}&limit=6`, { timeout: 8, headers: HEADERS })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const body = await response.json()
+    const rows = body?.data?.items
+    if (body?.success !== true || !Array.isArray(rows)) throw new Error('无效的精简列表')
+    return { total: Number(body.data.total) || rows.length, items: rows.map(compact).filter((item: Plugin | null): item is Plugin => item !== null) }
+  } catch (error) {
+    console.warn('ScriptingHub: 精简接口不可用，改读整份列表', String(error))
     const rows = await fetchRows()
     const items = rows.map(compact).filter((item): item is Plugin => item !== null)
     if (!items.length && rows.length) throw new Error('插件字段不匹配')
-    const latest = items.slice().sort(byLatest)
-    const popular = latest.filter(item => item.rank !== null).sort(byPopular)
-    const snapshot = { total: items.length, latest: latest.slice(0, 6), popular: popular.slice(0, 6) }
+    const sorted = popular ? items.filter(item => item.rank !== null).sort(byPopular) : items.sort(byLatest)
+    return { total: items.length, items: sorted.slice(0, 6) }
+  }
+}
+
+export async function loadCatalog(popular = false): Promise<Catalog> {
+  const previous = cachedSnapshot()
+  try {
+    const { total, items } = await fetchTop(popular)
+    const snapshot: Snapshot = {
+      total,
+      latest: popular ? previous?.latest ?? [] : items,
+      popular: popular ? items : previous?.popular ?? [],
+    }
     try { Storage.set(CACHE_KEY, snapshot) } catch { /* still present live data */ }
     return { snapshot, offline: false }
   } catch (error) {
     console.warn('ScriptingHub:', String(error))
-    let snapshot: Snapshot | null = null
-    try { snapshot = Storage.get<Snapshot>(CACHE_KEY) } catch { /* no cache */ }
-    return { snapshot, offline: true }
+    return { snapshot: previous, offline: true }
   }
 }

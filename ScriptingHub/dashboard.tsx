@@ -3,7 +3,7 @@ import {
   Picker, ProgressView, RoundedRectangle, Script, ScrollView, Spacer, Text, TextField, VStack, Widget, useEffect, useState,
 } from 'scripting'
 import type { DynamicShapeStyle, LinearGradient } from 'scripting'
-import { SITE_URL, byPopular, cachedConfig, cachedDirectory, fetchConfig, fetchDirectory, formatDate } from './catalog'
+import { SITE_URL, byPopular, cachedConfig, cachedDirectory, fetchConfig, fetchDirectory, formatDate, reportInstall } from './catalog'
 import type { Directory, DirectoryPlugin, SiteConfig } from './catalog'
 
 // 配色取自 scripting.roayc.com 的默认（Apple）主题，日间/夜间各一套
@@ -59,7 +59,9 @@ async function install(item: DirectoryPlugin) {
     title: '导入插件', message: `从 ${host} 导入「${item.name}」？\n仅导入你信任的第三方脚本。`,
     confirmLabel: '导入', cancelLabel: '取消',
   })
-  if (ok) await Safari.openURL(Script.createImportScriptsURLScheme([item.url]))
+  if (!ok) return
+  void reportInstall(item.id)
+  await Safari.openURL(Script.createImportScriptsURLScheme([item.url]))
 }
 
 function Brand() {

@@ -3,7 +3,7 @@ import {
   RoundedRectangle, Script, ScrollView, Spacer, Text, TextField, VStack, Widget, useEffect, useState,
 } from 'scripting'
 import type { DynamicShapeStyle, LinearGradient } from 'scripting'
-import { SITE, cached, categoryFor, parts, sorted, source, sync, wash } from './catalog'
+import { SITE, cached, categoryFor, parts, reportInstall, sorted, source, sync, wash } from './catalog'
 import type { Catalog, Category, Entry } from './catalog'
 
 // 配色和字体取自 surge.roayc.com：日间淡紫底，夜间深色；全站等宽字体
@@ -87,7 +87,9 @@ async function install(entry: Entry) {
     message: `模块：${entry.name}\n来源：${host}${entry.hostCount ? `\n会解密 ${entry.hostCount} 个域名的 HTTPS 流量。` : ''}\n仅安装你信任的第三方模块。`,
     confirmLabel: '打开 Surge', cancelLabel: '取消',
   })
-  if (ok) await Safari.openURL(`surge:///install-module?url=${encodeURIComponent(entry.url)}`)
+  if (!ok) return
+  void reportInstall(entry.id)
+  await Safari.openURL(`surge:///install-module?url=${encodeURIComponent(entry.url)}`)
 }
 
 function Heading({ title }: { title: string }) {

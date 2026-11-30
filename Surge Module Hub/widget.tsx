@@ -1,6 +1,6 @@
 import { HStack, Image, Script, Spacer, Text, VStack, Widget } from 'scripting'
 import type { DynamicShapeStyle, LinearGradient } from 'scripting'
-import { cached, categoryFor, sorted, sync, wash } from './catalog'
+import { cachedWidget, categoryFor, sorted, syncWidget, wash } from './catalog'
 import type { Catalog } from './catalog'
 
 // 和 surge.roayc.com 一致：白底（夜间深色）、等宽字体、Surge 渐变标题
@@ -39,7 +39,7 @@ function WidgetView({ data, offline }: { data: Catalog | null; offline: boolean 
       <Image systemName={categoryFor(data, first.category).icon} font={15} foregroundStyle={categoryFor(data, first.category).color}
         frame={{ width: 32, height: 32 }} background={{ style: wash(categoryFor(data, first.category).color), shape: { type: 'rect', cornerRadius: 9, style: 'continuous' } }} />
       <Text font={14} fontWeight="bold" fontDesign={mono} foregroundStyle={ink} lineLimit={2}>{first.title}</Text>
-      {first.updated ? <Text font={10} fontDesign={mono} foregroundStyle={muted}>{first.updated}</Text> : null}
+      <Text font={10} fontDesign={mono} foregroundStyle={muted} lineLimit={1}>{first.updated || categoryFor(data, first.category).name}</Text>
     </VStack> : <Text font={13} fontDesign={mono} foregroundStyle={ink}>{offline ? '暂无法连接' : '暂无模块'}</Text>)
     : list.length ? <VStack alignment="leading" spacing={large ? 10 : 6}>
       {list.map(m => {
@@ -52,13 +52,13 @@ function WidgetView({ data, offline }: { data: Catalog | null; offline: boolean 
             {large && m.author ? <Text font={10} fontDesign={mono} foregroundStyle={muted} lineLimit={1}>{m.author}</Text> : null}
           </VStack>
           <Spacer minLength={3} />
-          <Text font={10} fontDesign={mono} foregroundStyle={muted} monospacedDigit>{m.updated ? m.updated.slice(5) : '—'}</Text>
+          <Text font={10} fontDesign={mono} foregroundStyle={muted} monospacedDigit lineLimit={1}>{m.updated ? m.updated.slice(5) : c.name}</Text>
         </HStack>
       })}
     </VStack> : <Text font={13} fontDesign={mono} foregroundStyle={ink}>{offline ? '暂无法连接' : '暂无模块'}</Text>}
     <Spacer minLength={4} />
     {!small ? <HStack spacing={4}>
-      <Text font={10} fontDesign={mono} foregroundStyle={muted} lineLimit={1}>{data ? `${data.modules.length} 个模块${offline ? ' · 离线' : ''}` : '模块收集站'}</Text>
+      <Text font={10} fontDesign={mono} foregroundStyle={muted} lineLimit={1}>{data ? `${data.total} 个模块${offline ? ' · 离线' : ''}` : '模块收集站'}</Text>
       <Spacer minLength={1} /><Image systemName="arrow.up.right" font={9} fontWeight="semibold" foregroundStyle={btnSoftInk} />
     </HStack> : null}
   </VStack>
@@ -67,7 +67,7 @@ function WidgetView({ data, offline }: { data: Catalog | null; offline: boolean 
 async function main() {
   let data: Catalog | null = null
   let offline = false
-  try { data = await sync() } catch { data = cached(); offline = true }
+  try { data = await syncWidget(hot) } catch { data = cachedWidget(hot); offline = true }
   Widget.present(<WidgetView data={data} offline={offline} />, {
     policy: 'after', date: new Date(Date.now() + (offline ? 20 : 60) * 60_000),
   })
