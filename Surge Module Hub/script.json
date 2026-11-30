@@ -1,9 +1,15 @@
 {
   "name": "Surge Module Hub",
-  "version": "1.1.0",
   "icon": "waveform.path",
   "color": "#6A45D9",
+  "version": "1.1.0",
   "runInApp": true,
-  "description": "Browse the Surge Module Hub catalog, inspect module details, and open Surge to install. Includes Home Screen widgets.",
-  "localizedDescriptions": { "zh": "Surge 模块收集站：原生目录、分类搜索、模块详情和桌面小组件。" }
+  "author": {
+    "name": "RoaycL",
+    "homepage": "https://github.com/RoaycL/scripting-scripts"
+  },
+  "description": "Native client for Surge Module Hub (surge.roayc.com). Browse and search Surge modules by category, sort by latest, popular or name, and inspect each module's components, the hosts it decrypts (MITM), its source link and home page before opening Surge to install. Includes Home Screen widgets; set the widget parameter to 热门 (or hot) for the popular list.",
+  "localizedDescriptions": {
+    "zh": "Surge 模块收集站（surge.roayc.com）的原生客户端：按分类浏览、搜索 Surge 模块，按最新、热门或名称排序；查看模块成分、会解密的域名（MITM）、源文件和项目主页，确认后打开 Surge 安装。附带桌面小组件，小组件参数填“热门”切换为热门榜。界面跟随网站样式，日间和夜间自动切换。"
+  }
 }

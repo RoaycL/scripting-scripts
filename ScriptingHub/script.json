@@ -4,6 +4,12 @@
   "color": "#0071E3",
   "version": "1.3.0",
   "runInApp": true,
-  "description": "Browse, search, and import scripts from ScriptingHub. Includes a Home Screen widget.",
-  "localizedDescriptions": { "zh": "原生插件目录：浏览、搜索、查看详情和导入，支持桌面小组件。" }
+  "author": {
+    "name": "RoaycL",
+    "homepage": "https://github.com/RoaycL/scripting-scripts"
+  },
+  "description": "Native client for the ScriptingHub plugin index (scripting.roayc.com). Browse and search community Scripting plugins, sort by latest or popular, view each plugin's description, version and source, and import it after a confirmation. Includes Home Screen widgets for the newest or most-installed plugins; set the widget parameter to 热门 (or popular) for the popular list.",
+  "localizedDescriptions": {
+    "zh": "ScriptingHub 插件中心（scripting.roayc.com）的原生客户端：浏览、搜索社区 Scripting 插件，按最新或热门排序，查看简介、版本和来源，确认后一键导入。附带桌面小组件，显示最新或安装最多的插件；小组件参数填“热门”切换为热门榜。界面跟随网站样式，日间和夜间自动切换。"
+  }
 }
