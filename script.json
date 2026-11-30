@@ -1,0 +1,9 @@
+{
+  "name": "Surge Module Hub",
+  "version": "1.0.0",
+  "icon": "waveform.path",
+  "color": "#6A45D9",
+  "runInApp": true,
+  "description": "Browse the Surge Module Hub catalog, inspect module details, and open Surge to install. Includes Home Screen widgets.",
+  "localizedDescriptions": { "zh": "Surge 模块收集站：原生目录、分类搜索、模块详情和桌面小组件。" }
+}
