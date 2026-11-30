@@ -1,94 +1,176 @@
-import { Button, Divider, HStack, Image, LazyVStack, Link, Navigation, NavigationLink, NavigationStack, Picker, ProgressView, Script, ScrollView, Spacer, Text, TextField, VStack, Widget, useEffect, useState } from 'scripting'
+import {
+  Button, GeometryReader, HStack, Image, LazyVStack, Link, Navigation, NavigationLink, NavigationStack, Picker, ProgressView,
+  RoundedRectangle, Script, ScrollView, Spacer, Text, TextField, VStack, Widget, useEffect, useState,
+} from 'scripting'
 import type { DynamicShapeStyle, LinearGradient } from 'scripting'
-import { SITE, cached, categoryFor, parts, sorted, source, sync } from './catalog'
+import { SITE, cached, categoryFor, parts, sorted, source, sync, wash } from './catalog'
 import type { Catalog, Category, Entry } from './catalog'
 
-const paper = { light: '#F5F3FA', dark: '#0E1014' } satisfies DynamicShapeStyle
-const card = { light: '#FFFFFF', dark: '#171A20' } satisfies DynamicShapeStyle
-const tint = { light: '#5B38C1', dark: '#A8BBFF' } satisfies DynamicShapeStyle
-const soft = { light: '#EFEAFD', dark: '#22283B' } satisfies DynamicShapeStyle
-const subtle = { light: '#5E5876', dark: '#A6AAB5' } satisfies DynamicShapeStyle
-const rounded = { type: 'rect', cornerRadius: 19 } as const
-const box = { style: card, shape: rounded }
+// 配色和字体取自 surge.roayc.com：日间淡紫底，夜间深色；全站等宽字体
+const bg = { light: '#F5F3FA', dark: '#0E1014' } satisfies DynamicShapeStyle
+const surface = { light: '#FFFFFF', dark: '#171A20' } satisfies DynamicShapeStyle
+const sunk = { light: '#ECE9F4', dark: '#0A0C0F' } satisfies DynamicShapeStyle
+const ink = { light: '#1C1730', dark: '#E9EBEF' } satisfies DynamicShapeStyle
+const muted = { light: '#5E5876', dark: '#9BA2AE' } satisfies DynamicShapeStyle
+const line = { light: '#E1DCEC', dark: '#282D36' } satisfies DynamicShapeStyle
+const btnSoft = { light: '#E5EEFB', dark: '#1A2536' } satisfies DynamicShapeStyle
+const btnSoftInk = { light: '#1F64BF', dark: '#8FC0FF' } satisfies DynamicShapeStyle
+// 选中的分类：网站用正文色做底、背景色做字，日夜自动反转
+const chipOn = { light: '#1C1730', dark: '#E9EBEF' } satisfies DynamicShapeStyle
+const chipOnInk = { light: '#F5F3FA', dark: '#0E1014' } satisfies DynamicShapeStyle
+const surgeText: LinearGradient = { colors: ['#3E9AED', '#8C8BF8', '#B965F1', '#EB8FE7', '#FEB67A'], startPoint: 'leading', endPoint: 'trailing' }
+const surgeBtn: LinearGradient = { colors: ['#2470D0', '#4A6AE0'], startPoint: 'leading', endPoint: 'trailing' }
 const wide = { maxWidth: 'infinity', alignment: 'leading' } as const
-const gradient: LinearGradient = { colors: ['#2563BD', '#5E45C5', '#9444BA'], startPoint: 'topLeading', endPoint: 'bottomTrailing' }
+const mono = 'monospaced' as const
+const logoPath = `${Script.directory}/assets/logo.png`
 
-function Chip({ title, active = false }: { title: string; active?: boolean }) {
-  return <Text font={12} fontWeight="semibold" foregroundStyle={active ? 'white' : tint} fixedSize={{ horizontal: true, vertical: false }}
-    padding={{ horizontal: 10, vertical: 6 }} background={{ style: active ? '#5B38C1' : soft, shape: 'capsule' }}>{title}</Text>
+const rounded = (r: number) => ({ type: 'rect', cornerRadius: r, style: 'continuous' }) as const
+const outline = (r: number) => <RoundedRectangle cornerRadius={r} stroke={{ shapeStyle: line, strokeStyle: { lineWidth: 1 } }} />
+
+function Icon({ entry, category, size = 42 }: { entry?: Entry; category: Category; size?: number }) {
+  const shape = rounded(size * 0.29)
+  if (entry?.icon) {
+    return <Image imageUrl={entry.icon} resizable scaleToFill frame={{ width: size, height: size }} clipShape={shape}
+      background={{ style: sunk, shape }} overlay={outline(size * 0.29)} accessibilityHidden={true}
+      placeholder={<Image systemName={category.icon} font={size * 0.43} foregroundStyle={category.color} />} />
+  }
+  return <Image systemName={category.icon} font={size * 0.43} foregroundStyle={category.color} accessibilityHidden={true}
+    frame={{ width: size, height: size }} background={{ style: wash(category.color), shape }} />
 }
-function Icon({ category }: { category: Category }) {
-  return <Image systemName={category.icon} font={18} foregroundStyle={category.color} accessibilityHidden={true}
-    frame={{ width: 42, height: 42 }} background={{ style: soft, shape: { type: 'rect', cornerRadius: 12 } }} />
+
+/** 网站上“安装”那种浅蓝胶囊 */
+function SoftPill({ title }: { title: string }) {
+  return <Text font={14} fontWeight="bold" fontDesign={mono} foregroundStyle={btnSoftInk} lineLimit={1}
+    padding={{ horizontal: 16, vertical: 7 }} background={{ style: btnSoft, shape: 'capsule' }}>{title}</Text>
 }
-function Info({ entry, category }: { entry: Entry; category: Category }) {
-  return <HStack spacing={10}>
-    <Icon category={category} />
-    <VStack alignment="leading" spacing={3}>
-      <Text font="headline" foregroundStyle="label">{entry.name}</Text>
-      <Text font="caption" foregroundStyle={subtle}>{[entry.author || '未知作者', entry.updated].filter(Boolean).join(' · ')}</Text>
-    </VStack>
-    <Spacer minLength={0} />
-  </HStack>
+
+function Titles({ entry, category, large = false }: { entry: Entry; category: Category; large?: boolean }) {
+  return <VStack alignment="leading" spacing={2}>
+    {entry.series ? <Text font={12} fontWeight="semibold" fontDesign={mono} foregroundStyle={category.color} lineLimit={1}>{entry.series}</Text> : null}
+    <Text font={large ? 21 : 16} fontWeight="bold" fontDesign={mono} foregroundStyle={ink} lineLimit={large ? 3 : 2}>{entry.title}</Text>
+    <Text font={12} fontDesign={mono} foregroundStyle={muted} lineLimit={1}>
+      {[entry.author || '未知作者', entry.updated ? `${entry.updated} 更新` : ''].filter(Boolean).join('，')}
+    </Text>
+  </VStack>
 }
+
+/** 模块成分：彩色条 + 文字，和网站卡片底部一致 */
 function Composition({ entry, detailed = false }: { entry: Entry; detailed?: boolean }) {
   const sections = Object.entries(entry.sec).sort((a, b) => b[1] - a[1])
   if (!sections.length) return null
-  return <VStack alignment="leading" spacing={7}>
-    <HStack spacing={2}>
-      {sections.map(([key]) => <Text key={key} font={1} frame={{ maxWidth: 'infinity', minHeight: 4, maxHeight: 4 }} background={parts[key][1]} accessibilityHidden={true}> </Text>)}
-    </HStack>
-    {detailed ? sections.map(([key, value]) => <HStack key={key}>
-      <Image systemName="square.fill" font={8} foregroundStyle={parts[key][1]} accessibilityHidden={true} />
-      <Text font="subheadline" foregroundStyle={subtle}>{parts[key][0]}</Text><Spacer />
-      <Text font="subheadline" monospacedDigit>{String(value)}</Text>
-    </HStack>) : <Text font="caption" foregroundStyle={subtle} lineLimit={1}>{sections.slice(0, 2).map(([key, value]) => `${value} ${parts[key][0]}`).join(' · ')}{sections.length > 2 ? ` 等 ${sections.length} 类` : ''}</Text>}
+  const total = sections.reduce((n, [, v]) => n + Math.sqrt(v), 0)
+  const height = detailed ? 10 : 6
+  return <VStack alignment="leading" spacing={detailed ? 10 : 6}>
+    {/* 各段宽度按条目数的平方根分配，和网站一样：大的不至于把小的挤没 */}
+    <GeometryReader frame={{ maxWidth: 'infinity', minHeight: height, maxHeight: height }} accessibilityHidden={true}>
+      {proxy => <HStack spacing={0} frame={{ width: proxy.size.width, height }} clipShape={{ type: 'rect', cornerRadius: height / 2 }}>
+        {sections.map(([key, value]) => <Text key={key} font={1}
+          frame={{ width: Math.max(4, proxy.size.width * Math.sqrt(value) / total), height }} background={parts[key][1]}> </Text>)}
+      </HStack>}
+    </GeometryReader>
+    {detailed ? sections.map(([key, value]) => <HStack key={key} spacing={8}>
+      <Image systemName="square.fill" font={9} foregroundStyle={parts[key][1]} accessibilityHidden={true} />
+      <Text font={14} fontDesign={mono} foregroundStyle={ink}>{parts[key][0]}</Text>
+      <Spacer />
+      <Text font={14} fontWeight="bold" fontDesign={mono} foregroundStyle={ink} monospacedDigit>{String(value)}</Text>
+    </HStack>) : <Text font={12} fontDesign={mono} foregroundStyle={muted} lineLimit={1}>
+      {sections.slice(0, 2).map(([key, value]) => `${value} ${parts[key][0]}`).join('，')}{sections.length > 2 ? ` 等 ${sections.length} 类` : ''}
+    </Text>}
   </VStack>
 }
-function Install({ entry }: { entry: Entry }) {
-  const [confirmed, setConfirmed] = useState(false)
+
+async function install(entry: Entry) {
   const host = source(entry.url)
-  if (!host) return <Text font="footnote" foregroundStyle={subtle}>此模块没有可用的 HTTPS 安装地址。</Text>
-  if (confirmed) return <Link url={`surge:///install-module?url=${encodeURIComponent(entry.url)}`}><Chip title="打开 Surge 确认安装" active /></Link>
-  return <Button buttonStyle="plain" action={async () => {
-    setConfirmed(await Dialog.confirm({ title: '安装到 Surge', message: `模块：${entry.name}\n来源：${host}${entry.hostCount ? '\n目录标记此模块涉及 HTTPS 解密。' : ''}\n仅安装你信任的第三方模块。`, confirmLabel: '继续', cancelLabel: '取消' }))
-  }}><Chip title="安装到 Surge" active /></Button>
+  if (!host) return
+  const ok = await Dialog.confirm({
+    title: '安装到 Surge',
+    message: `模块：${entry.name}\n来源：${host}${entry.hostCount ? `\n会解密 ${entry.hostCount} 个域名的 HTTPS 流量。` : ''}\n仅安装你信任的第三方模块。`,
+    confirmLabel: '打开 Surge', cancelLabel: '取消',
+  })
+  if (ok) await Safari.openURL(`surge:///install-module?url=${encodeURIComponent(entry.url)}`)
 }
+
+function Heading({ title }: { title: string }) {
+  return <Text font={13} fontWeight="semibold" fontDesign={mono} foregroundStyle={muted} padding={{ top: 8 }}>{title}</Text>
+}
+
 function Detail({ entry, category }: { entry: Entry; category: Category }) {
-  return <ScrollView navigationTitle="模块详情" navigationBarTitleDisplayMode="inline" background={paper}>
+  const host = source(entry.url)
+  return <ScrollView navigationTitle="模块详情" navigationBarTitleDisplayMode="inline" background={bg}>
     <VStack alignment="leading" spacing={12} padding={16} frame={{ maxWidth: 700 }}>
-      <VStack alignment="leading" spacing={12} padding={16} frame={wide} background={box}>
-        <Info entry={entry} category={category} /><Chip title={category.name} />
-        <Text font="body" foregroundStyle={subtle} textSelection={true}>{entry.desc || '暂无模块简介'}</Text>
-        <Install entry={entry} />
-      </VStack>
-      {Object.keys(entry.sec).length ? <VStack alignment="leading" spacing={10} padding={16} frame={wide} background={box}>
-        <Text font="headline">模块成分</Text><Composition entry={entry} detailed />
-      </VStack> : null}
-      <VStack alignment="leading" spacing={8} padding={16} frame={wide} background={box}>
-        <Text font="headline">HTTPS 解密（MITM）</Text>
-        <Text font="subheadline" foregroundStyle={subtle}>{entry.hostCount ? `目录标记涉及 ${entry.hostCount} 个域名。安装前请核对来源。` : '目录未标记涉及 HTTPS 解密的域名。'}</Text>
-        {entry.hosts.map((host, i) => <Text key={i} font="footnote" fontDesign="monospaced" textSelection={true}>{host}</Text>)}
-        {entry.hostCount > entry.hosts.length ? <Text font="footnote" foregroundStyle={subtle}>{`另有 ${entry.hostCount - entry.hosts.length} 个未列出`}</Text> : null}
-      </VStack>
-      <VStack alignment="leading" spacing={8} padding={16} frame={wide} background={box}>
-        <Text font="headline">模块地址</Text>
-        <Text font="footnote" foregroundStyle={subtle} textSelection={true}>{entry.url || '暂无地址'}</Text>
-        {entry.args ? <Text font="footnote" foregroundStyle={subtle}>此模块支持自定义参数。</Text> : null}
+      <VStack alignment="leading" spacing={14} padding={20} frame={wide} background={{ style: surface, shape: rounded(22) }} overlay={outline(22)}>
+        <HStack alignment="top" spacing={14}>
+          <Icon entry={entry} category={category} size={54} />
+          <Titles entry={entry} category={category} large />
+          <Spacer minLength={0} />
+        </HStack>
+        <Text font={15} fontDesign={mono} foregroundStyle={ink} lineSpacing={4} textSelection={true}>{entry.desc || '暂无模块简介'}</Text>
+        {host ? <Button buttonStyle="plain" action={() => install(entry)}>
+          <Text font={16} fontWeight="bold" fontDesign={mono} foregroundStyle="white" frame={{ maxWidth: 'infinity' }}
+            padding={{ vertical: 14 }} background={{ style: surgeBtn, shape: rounded(14) }}
+            shadow={{ color: 'rgba(36,112,208,0.35)', radius: 12, y: 8 }}>安装到 Surge</Text>
+        </Button> : <Text font={13} fontDesign={mono} foregroundStyle={muted}>此模块没有可用的 HTTPS 安装地址。</Text>}
+
+        {Object.keys(entry.sec).length ? <><Heading title="模块成分" /><Composition entry={entry} detailed /></> : null}
+        {entry.args ? <Text font={13} fontDesign={mono} foregroundStyle={muted}>支持自定义参数，安装后可在 Surge 的模块设置里调整。</Text> : null}
+
+        {entry.hostCount ? <>
+          <Heading title="会解密这些域名的 HTTPS 流量（MITM）" />
+          <VStack alignment="leading" spacing={6}>
+            {entry.hosts.map((h, i) => <Text key={i} font={12} fontDesign={mono} foregroundStyle={ink} textSelection={true}
+              padding={{ horizontal: 8, vertical: 3 }} background={{ style: sunk, shape: rounded(6) }}>{h}</Text>)}
+            {entry.hostCount > entry.hosts.length ? <Text font={12} fontDesign={mono} foregroundStyle={muted}>{`另有 ${entry.hostCount - entry.hosts.length} 个`}</Text> : null}
+          </VStack>
+          <Text font={13} fontDesign={mono} foregroundStyle={muted}>需要在 Surge 里开启 MITM 并信任证书，这部分功能才会生效。</Text>
+        </> : <Text font={13} fontDesign={mono} foregroundStyle={muted}>这个模块不解密 HTTPS 流量，无需开启 MITM。</Text>}
+
+        <Heading title="模块地址" />
+        <HStack spacing={8} padding={{ leading: 12, trailing: 8, vertical: 8 }} background={{ style: sunk, shape: rounded(10) }}>
+          <Text font={12} fontDesign={mono} foregroundStyle={ink} lineLimit={1} truncationMode="middle" textSelection={true}>{entry.url || '暂无地址'}</Text>
+          <Spacer minLength={0} />
+          {entry.url ? <Button buttonStyle="plain" action={async () => { await Pasteboard.setString(entry.url) }}>
+            <Text font={13} fontDesign={mono} foregroundStyle={ink} padding={{ horizontal: 10, vertical: 6 }}
+              background={{ style: surface, shape: rounded(8) }} overlay={outline(8)}>复制链接</Text>
+          </Button> : null}
+        </HStack>
+        <HStack spacing={8}>
+          {entry.url ? <Link url={entry.url}><Text font={13} fontDesign={mono} foregroundStyle={ink} padding={{ horizontal: 12, vertical: 7 }}
+            background={{ style: surface, shape: rounded(8) }} overlay={outline(8)}>查看源文件</Text></Link> : null}
+          {entry.home ? <Link url={entry.home}><Text font={13} fontDesign={mono} foregroundStyle={ink} padding={{ horizontal: 12, vertical: 7 }}
+            background={{ style: surface, shape: rounded(8) }} overlay={outline(8)}>项目主页</Text></Link> : null}
+        </HStack>
       </VStack>
     </VStack>
   </ScrollView>
 }
+
 function ModuleCard({ entry, category }: { entry: Entry; category: Category }) {
-  return <NavigationLink buttonStyle="plain" destination={<Detail entry={entry} category={category} />}>
-    <VStack alignment="leading" spacing={10} padding={14} frame={wide} background={box}>
-      <Info entry={entry} category={category} />
-      <Text font="subheadline" foregroundStyle={subtle} lineLimit={2} multilineTextAlignment="leading">{entry.desc || '暂无模块简介'}</Text>
-      <Divider />
-      <HStack spacing={10}><Composition entry={entry} /><Spacer minLength={0} /><Chip title="详情 ›" /></HStack>
-    </VStack>
-  </NavigationLink>
+  return <VStack alignment="leading" spacing={12} padding={16} frame={wide} background={{ style: surface, shape: rounded(18) }} overlay={outline(18)}>
+    <NavigationLink buttonStyle="plain" destination={<Detail entry={entry} category={category} />}>
+      <VStack alignment="leading" spacing={10} frame={wide}>
+        <HStack alignment="top" spacing={12}>
+          <Icon entry={entry} category={category} />
+          <Titles entry={entry} category={category} />
+          <Spacer minLength={0} />
+        </HStack>
+        {entry.desc ? <Text font={14} fontDesign={mono} foregroundStyle={muted} lineLimit={2} lineSpacing={2} multilineTextAlignment="leading">{entry.desc.split('\n')[0]}</Text> : null}
+      </VStack>
+    </NavigationLink>
+    <HStack spacing={14}>
+      <Composition entry={entry} />
+      {Object.keys(entry.sec).length ? null : <Spacer minLength={0} />}
+      {source(entry.url) ? <Button buttonStyle="plain" action={() => install(entry)}><SoftPill title="安装" /></Button> : null}
+    </HStack>
+  </VStack>
 }
+
+function Chip({ title, count, active }: { title: string; count: number; active: boolean }) {
+  return <HStack spacing={5} padding={{ horizontal: 12, vertical: 6 }} background={active ? { style: chipOn, shape: 'capsule' } : undefined}>
+    <Text font={14} fontDesign={mono} foregroundStyle={active ? chipOnInk : muted}>{title}</Text>
+    <Text font={12} fontDesign={mono} foregroundStyle={active ? chipOnInk : muted} opacity={0.75} monospacedDigit>{String(count)}</Text>
+  </HStack>
+}
+
 function Home() {
   const dismiss = Navigation.useDismiss()
   const [data, setData] = useState<Catalog | null>(cached())
@@ -108,37 +190,68 @@ function Home() {
   const rows = sorted(all.filter(m => (category === 'all' || m.category === category) && words.every(word =>
     `${m.name} ${m.author} ${m.desc} ${categoryFor(data, m.category).name}`.toLowerCase().includes(word))), mode)
   const authors = new Set(rows.map(m => m.author).filter(Boolean)).size
-  const categories = [{ id: 'all', name: '全部' }, ...(data?.categories ?? [])]
-  return <ScrollView navigationTitle="Surge Module Hub" navigationBarTitleDisplayMode="inline" background={paper}
+  const categories = [{ id: 'all', name: '全部', count: all.length },
+    ...(data?.categories ?? []).map(c => ({ id: c.id, name: c.name, count: all.filter(m => m.category === c.id).length })).filter(c => c.count)]
+  const pick = (fn: () => void) => { fn(); setLimit(24) }
+
+  return <ScrollView navigationTitle="Surge Module Hub" navigationBarTitleDisplayMode="inline" background={bg}
     refreshable={reload} scrollDismissesKeyboard="interactively" toolbar={{ cancellationAction: <Button title="关闭" action={dismiss} /> }}>
-    <LazyVStack alignment="leading" spacing={12} padding={16} frame={{ maxWidth: 700 }}>
-      <VStack alignment="leading" spacing={10} padding={19} frame={wide} background={{ style: gradient, shape: rounded }}>
-        <HStack><Image systemName="waveform.path" font={23} foregroundStyle="white" /><Spacer />
-          <Link url={SITE} accessibilityLabel="打开网站"><Image systemName="arrow.up.right" foregroundStyle="white" padding={8} /></Link></HStack>
-        <Text font={11} fontDesign="monospaced" fontWeight="bold" foregroundStyle="white">SURGE MODULE HUB</Text>
-        <Text font={31} fontWeight="bold" foregroundStyle="white">Surge 模块收集站</Text>
-        <Text font="subheadline" foregroundStyle="white">发现、筛选并查看 Surge 模块</Text>
-        <Text font="caption" foregroundStyle="white">{loading ? '正在同步目录…' : data ? `${all.length} 个模块${offline ? ' · 离线缓存' : data.updated ? ` · ${data.updated}` : ''}` : '当前无法连接'}</Text>
-      </VStack>
-      <HStack spacing={8} padding={13} background={box}>
-        <Image systemName="magnifyingglass" foregroundStyle={subtle} accessibilityHidden={true} />
-        <TextField title="搜索模块、作者或简介" value={query} textFieldStyle="plain" submitLabel="search" onChanged={value => { setQuery(value); setLimit(24) }} />
-        {query ? <Button title="清除搜索" systemImage="xmark.circle.fill" labelStyle="iconOnly" buttonStyle="plain" action={() => { setQuery(''); setLimit(24) }} /> : null}
+    <LazyVStack alignment="leading" spacing={14} padding={16} frame={{ maxWidth: 700 }}>
+      <HStack spacing={9}>
+        <Image filePath={logoPath} resizable frame={{ width: 26, height: 26 }} accessibilityHidden={true} />
+        <Text font={15} fontWeight="heavy" fontDesign={mono} foregroundStyle={ink} kerning={0.3}>Surge Module Hub</Text>
+        <Spacer minLength={0} />
+        <Link url={SITE} accessibilityLabel="打开网站">
+          <Image systemName="arrow.up.right" font={13} fontWeight="semibold" foregroundStyle={ink} frame={{ width: 34, height: 34 }}
+            background={{ style: surface, shape: 'circle' }} overlay={<RoundedRectangle cornerRadius={17} stroke={{ shapeStyle: line, strokeStyle: { lineWidth: 1 } }} />} />
+        </Link>
       </HStack>
+
+      <VStack alignment="leading" spacing={12} padding={{ top: 10 }}>
+        <HStack spacing={0}>
+          <Text font={34} fontWeight="heavy" fontDesign={mono} foregroundStyle={surgeText} lineLimit={1} minScaleFactor={0.6}>Surge</Text>
+          <Text font={34} fontWeight="heavy" fontDesign={mono} foregroundStyle={ink} lineLimit={1} minScaleFactor={0.6}> Module Hub</Text>
+        </HStack>
+        <Text font={15} fontDesign={mono} foregroundStyle={muted} lineSpacing={4}>收集网上好用的 Surge 模块。找到想要的，点一下就装进 Surge。</Text>
+      </VStack>
+
+      <HStack spacing={10} padding={{ horizontal: 16, vertical: 15 }} background={{ style: surface, shape: rounded(16) }} overlay={outline(16)}
+        shadow={{ color: 'rgba(60,40,120,0.10)', radius: 14, y: 8 }}>
+        <Image systemName="magnifyingglass" font={17} foregroundStyle={muted} accessibilityHidden={true} />
+        <TextField title="搜索模块名、功能或作者" value={query} textFieldStyle="plain" submitLabel="search"
+          autocorrectionDisabled={true} onChanged={value => pick(() => setQuery(value))} />
+        {query ? <Button title="清除搜索" systemImage="xmark.circle.fill" labelStyle="iconOnly" buttonStyle="plain" foregroundStyle={muted}
+          action={() => pick(() => setQuery(''))} /> : null}
+      </HStack>
+
+      <Text font={1} frame={{ maxWidth: 'infinity', minHeight: 2, maxHeight: 2 }} background={{ style: surgeText, shape: 'capsule' }}
+        opacity={0.6} accessibilityHidden={true}> </Text>
+
       <ScrollView axes="horizontal" scrollIndicator="hidden">
-        <HStack spacing={6}>{categories.map(c => <Button key={c.id} buttonStyle="plain" action={() => { setCategory(c.id); setLimit(24) }}><Chip title={c.name} active={category === c.id} /></Button>)}</HStack>
+        <HStack spacing={2}>{categories.map(c => <Button key={c.id} buttonStyle="plain" action={() => pick(() => setCategory(c.id))}>
+          <Chip title={c.name} count={c.count} active={category === c.id} />
+        </Button>)}</HStack>
       </ScrollView>
-      <Picker title="排序" pickerStyle="segmented" value={mode} onChanged={(value: string) => { setMode(value); setLimit(24) }}>
+      <Picker title="排序" pickerStyle="segmented" value={mode} onChanged={(value: string) => pick(() => setMode(value))}>
         <Text tag="latest">最新</Text><Text tag="hot">热门</Text><Text tag="name">名称</Text>
       </Picker>
-      {data ? <Text font="caption" foregroundStyle={subtle}>{`${rows.length} 个模块 · ${authors} 位作者`}</Text> : null}
+      {data ? <Text font={13} fontDesign={mono} foregroundStyle={muted}>
+        {`${rows.length} 个模块，来自 ${authors} 位作者${offline ? '（离线缓存）' : ''}`}
+      </Text> : null}
       {!data && loading ? <ProgressView title="正在加载模块" /> : null}
       {!data && offline && !loading ? <Button title="无法连接，点按重试" action={reload} /> : null}
-      {data && !rows.length ? <Text foregroundStyle={subtle}>没有符合筛选条件的模块。</Text> : null}
+      {data && !rows.length ? <VStack spacing={6} padding={28} frame={{ maxWidth: 'infinity' }} background={{ style: surface, shape: rounded(18) }} overlay={outline(18)}>
+        <Text font={16} fontWeight="bold" fontDesign={mono} foregroundStyle={ink}>{query.trim() ? `没有找到和“${query.trim()}”相关的模块` : '没有找到模块'}</Text>
+        <Text font={13} fontDesign={mono} foregroundStyle={muted}>换个关键词试试，或者清除筛选后浏览全部模块。</Text>
+      </VStack> : null}
       {rows.slice(0, limit).map(m => <ModuleCard key={m.id} entry={m} category={categoryFor(data, m.category)} />)}
       {limit < rows.length ? <Button title={`载入更多 · ${limit}/${rows.length}`} action={() => setLimit(limit + 24)} /> : null}
-      <Button title="预览桌面小组件" systemImage="rectangle.on.rectangle" action={async () => { await Widget.preview({ family: 'systemMedium' }) }} />
+      <VStack alignment="leading" spacing={10} padding={{ vertical: 12 }}>
+        <Button title="预览桌面小组件" systemImage="rectangle.on.rectangle" action={async () => { await Widget.preview({ family: 'systemMedium' }) }} />
+        <Text font={12} fontDesign={mono} foregroundStyle={muted}>模块版权归各自作者所有，这里只做收集和索引，安装链接直接指向作者的原始文件。</Text>
+      </VStack>
     </LazyVStack>
   </ScrollView>
 }
+
 export default function Dashboard() { return <NavigationStack><Home /></NavigationStack> }

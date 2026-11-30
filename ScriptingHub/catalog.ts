@@ -3,6 +3,33 @@ import { fetch } from 'scripting'
 export const SITE_URL = 'https://scripting.roayc.com/'
 const CACHE_KEY = 'catalog-snapshot-v1'
 const DIRECTORY_KEY = 'catalog-directory-v1'
+const CONFIG_KEY = 'site-config-v1'
+
+/** 网站横幅文案（后台“站点配置”里改的那几句） */
+export type SiteConfig = { title: string; subtitle: string; warning: string }
+export const DEFAULT_CONFIG: SiteConfig = {
+  title: 'Scripting插件中心',
+  subtitle: '收集网上的 Scripting 插件，浏览、搜索并一键导入。',
+  warning: '',
+}
+
+export function cachedConfig(): SiteConfig {
+  try { return Storage.get<SiteConfig>(CONFIG_KEY) ?? DEFAULT_CONFIG } catch { return DEFAULT_CONFIG }
+}
+
+export async function fetchConfig(): Promise<SiteConfig> {
+  const response = await fetch(`${SITE_URL}api/config`, { timeout: 6 })
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  const body = await response.json()
+  const data = body?.data ?? {}
+  const config: SiteConfig = {
+    title: clean(data.bannerTitle) || DEFAULT_CONFIG.title,
+    subtitle: clean(data.bannerSubtitle) || DEFAULT_CONFIG.subtitle,
+    warning: clean(data.warningMessage),
+  }
+  try { Storage.set(CONFIG_KEY, config) } catch { /* still use live text */ }
+  return config
+}
 
 export type Plugin = {
   id: number

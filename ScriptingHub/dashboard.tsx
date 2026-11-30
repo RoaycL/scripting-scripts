@@ -1,141 +1,171 @@
 import {
   Button, Divider, HStack, Image, LazyVStack, Link, Navigation, NavigationLink, NavigationStack,
-  Picker, ProgressView, Script, ScrollView, Spacer, Text, TextField, VStack, Widget, useEffect, useState,
+  Picker, ProgressView, RoundedRectangle, Script, ScrollView, Spacer, Text, TextField, VStack, Widget, useEffect, useState,
 } from 'scripting'
-import type { Color, DynamicShapeStyle, LinearGradient } from 'scripting'
-import { SITE_URL, byPopular, cachedDirectory, fetchDirectory, formatDate } from './catalog'
-import type { Directory, DirectoryPlugin } from './catalog'
+import type { DynamicShapeStyle, LinearGradient } from 'scripting'
+import { SITE_URL, byPopular, cachedConfig, cachedDirectory, fetchConfig, fetchDirectory, formatDate } from './catalog'
+import type { Directory, DirectoryPlugin, SiteConfig } from './catalog'
 
-const paper = { light: '#F5F5F7', dark: '#101115' } satisfies DynamicShapeStyle
-const surface = { light: '#FFFFFF', dark: '#1C1D23' } satisfies DynamicShapeStyle
-const soft = { light: '#F1F2F7', dark: '#272A33' } satisfies DynamicShapeStyle
+// 配色取自 scripting.roayc.com 的默认（Apple）主题，日间/夜间各一套
+const paper = { light: '#F5F5F7', dark: '#000000' } satisfies DynamicShapeStyle
+const surface = { light: '#FFFFFF', dark: '#1C1C1E' } satisfies DynamicShapeStyle
+const soft = { light: '#F2F2F7', dark: '#2C2C2E' } satisfies DynamicShapeStyle
 const ink = { light: '#1D1D1F', dark: '#F5F5F7' } satisfies DynamicShapeStyle
-const muted = { light: '#636570', dark: '#B2B3C0' } satisfies DynamicShapeStyle
-const blue = { light: '#0064CC', dark: '#8DBFFF' } satisfies DynamicShapeStyle
-const blueWash = { light: '#E9F3FF', dark: '#24364D' } satisfies DynamicShapeStyle
-const heroLight: LinearGradient = { colors: ['#FFFFFF', '#EAF2FF', '#F4EAFF'], startPoint: 'topLeading', endPoint: 'bottomTrailing' }
-const heroDark: LinearGradient = { colors: ['#252833', '#202D44', '#34263E'], startPoint: 'topLeading', endPoint: 'bottomTrailing' }
+const muted = { light: '#86868B', dark: '#8E8E93' } satisfies DynamicShapeStyle
+const blue = { light: '#0071E3', dark: '#2997FF' } satisfies DynamicShapeStyle
+const blueWash = { light: 'rgba(0,113,227,0.08)', dark: 'rgba(41,151,255,0.16)' } satisfies DynamicShapeStyle
+const line = { light: 'rgba(0,0,0,0.08)', dark: 'rgba(255,255,255,0.08)' } satisfies DynamicShapeStyle
+const heroLight: LinearGradient = { colors: ['#FFFFFF', '#F3F7FF', '#F1F8F3'], startPoint: 'topTrailing', endPoint: 'bottomLeading' }
+const heroDark: LinearGradient = { colors: ['#1C1C1E', '#15202E', '#14211A'], startPoint: 'topTrailing', endPoint: 'bottomLeading' }
 const heroFill = { light: heroLight, dark: heroDark }
-const accents: Color[] = ['#23D18B', '#FF6B35', '#2F6DF6', '#FFD166']
-const rounded = { type: 'rect', cornerRadius: 22 } as const
-const tile = { type: 'rect', cornerRadius: 14 } as const
+const card = { type: 'rect', cornerRadius: 24, style: 'continuous' } as const
+const wide = { maxWidth: 'infinity', alignment: 'leading' } as const
+const logoPath = `${Script.directory}/assets/logo.png`
 
-function Pill({ title, highlighted = false }: { title: string; highlighted?: boolean }) {
-  return <Text font={11} fontWeight="semibold" foregroundStyle={highlighted ? blue : muted} lineLimit={1}
-    padding={{ horizontal: 9, vertical: 5 }} background={{ style: highlighted ? blueWash : soft, shape: 'capsule' }}>{title}</Text>
+/** 网站卡片的细边框 */
+const outline = (radius = 24) => <RoundedRectangle cornerRadius={radius} stroke={{ shapeStyle: line, strokeStyle: { lineWidth: 1 } }} />
+
+function Logo({ size }: { size: number }) {
+  return <Image filePath={logoPath} resizable frame={{ width: size, height: size }}
+    clipShape={{ type: 'rect', cornerRadius: size * 0.24, style: 'continuous' }} accessibilityHidden={true} />
 }
 
-function SymbolTile({ name, size = 48 }: { name?: string; size?: number }) {
-  return <Image systemName={name || 'puzzlepiece.extension'} font={size * 0.44} fontWeight="medium" foregroundStyle={blue}
-    frame={{ width: size, height: size }} background={{ style: soft, shape: tile }} accessibilityHidden={true} />
+function SymbolTile({ name, size = 56 }: { name?: string; size?: number }) {
+  return <Image systemName={name || 'puzzlepiece.extension'} font={size * 0.46} foregroundStyle={blue}
+    frame={{ width: size, height: size }} background={{ style: soft, shape: { type: 'rect', cornerRadius: size * 0.28, style: 'continuous' } }}
+    overlay={outline(size * 0.28)} accessibilityHidden={true} />
 }
 
-function Hero({ directory, matches, popular, busy, offline }: { directory: Directory | null; matches: number; popular: boolean; busy: boolean; offline: boolean }) {
-  return <VStack alignment="leading" spacing={10} padding={20} frame={{ maxWidth: 'infinity', alignment: 'leading' }}
-    background={{ style: heroFill, shape: rounded }}>
-    <HStack spacing={9}>
-      <SymbolTile name="square.stack.3d.up.fill" size={36} />
-      <VStack alignment="leading" spacing={2}>
-        <Text font={15} fontWeight="bold" foregroundStyle={ink}>ScriptingHub</Text>
-        <Text font={10} fontWeight="medium" foregroundStyle={muted}>PLUGIN INDEX</Text>
-      </VStack>
-      <Spacer minLength={0} />
-      <Link url={SITE_URL} accessibilityLabel="打开 ScriptingHub 网站">
-        <Image systemName="arrow.up.right" font={13} foregroundStyle={blue} frame={{ width: 38, height: 38 }}
-          background={{ style: blueWash, shape: 'capsule' }} />
-      </Link>
-    </HStack>
-    <Text font={10} fontWeight="bold" kerning={0.7} foregroundStyle={blue} padding={{ top: 7 }}>COMMUNITY SCRIPT REGISTRY</Text>
-    <Text font={37} fontWeight="bold" foregroundStyle={ink}>插件中心</Text>
-    <Text font={14} foregroundStyle={muted}>只为 Scripting 打造</Text>
-    <HStack spacing={6} padding={{ top: 3 }}>
-      <Pill highlighted title={busy ? '正在同步' : directory ? `${matches}/${directory.items.length} 个插件` : '未连接'} />
-      <Pill title={popular ? '按热门排序' : '按最新排序'} />
-      {offline && directory ? <Pill title="离线" /> : null}
-    </HStack>
-  </VStack>
+/** 网站上“安装”那种浅蓝胶囊 */
+function SoftPill({ title }: { title: string }) {
+  return <Text font={13} fontWeight="bold" foregroundStyle={blue} lineLimit={1}
+    padding={{ horizontal: 16, vertical: 6 }} background={{ style: blueWash, shape: 'capsule' }}>{title}</Text>
 }
 
-function PluginMeta({ item }: { item: DirectoryPlugin }) {
-  const date = formatDate(item.time)
-  const meta = [item.version ? `v${item.version}` : '', date ? `更新于 ${date}` : '暂无更新时间'].filter(Boolean).join(' · ')
-  return <Text font={11} foregroundStyle={muted} monospacedDigit>{meta}</Text>
-}
-
-function PluginCard({ item, color, popular }: { item: DirectoryPlugin; color: Color; popular: boolean }) {
-  return <VStack alignment="leading" spacing={0} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
-    <HStack spacing={0}>
-      <Text font={1} foregroundStyle={color} frame={{ width: 54, height: 3 }} background={color}> </Text>
-      <Spacer minLength={0} />
-    </HStack>
-    <NavigationLink buttonStyle="plain" destination={<PluginDetail item={item} />}>
-      <VStack alignment="leading" spacing={11} padding={15} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
-          <HStack spacing={10}>
-            <SymbolTile name={item.symbol} />
-            <VStack alignment="leading" spacing={3}>
-              <Text font="headline" foregroundStyle={ink} lineLimit={2}>{item.name}</Text>
-              <Text font="caption" foregroundStyle={muted} lineLimit={1}>{item.author || '脚本作者'}</Text>
-            </VStack>
-            <Spacer minLength={4} />
-            {popular && item.rank !== null ? <Pill highlighted title={`#${item.rank}`} /> : null}
-          </HStack>
-          <Text font="subheadline" foregroundStyle={muted} lineLimit={3} multilineTextAlignment="leading">{item.description || '暂无简介'}</Text>
-        <Divider />
-        <HStack spacing={8}>
-          <PluginMeta item={item} />
-          <Spacer minLength={0} />
-          <Pill title="详情 ›" highlighted />
-        </HStack>
-      </VStack>
-    </NavigationLink>
-  </VStack>
+/** 网站开场区下方的统计胶囊 */
+function StatPill({ title }: { title: string }) {
+  return <Text font={13} fontWeight="semibold" foregroundStyle={ink} lineLimit={1} frame={{ maxWidth: 'infinity' }}
+    padding={{ vertical: 9 }} background={{ style: surface, shape: 'capsule' }} overlay={<RoundedRectangle cornerRadius={99} stroke={{ shapeStyle: line, strokeStyle: { lineWidth: 1 } }} />}>{title}</Text>
 }
 
 function sourceHost(url: string) {
   return /^https:\/\/([a-z0-9.-]+)(?::\d+)?(?:[/?#]|$)/i.exec(url)?.[1] ?? ''
 }
 
-function InstallLabel({ title }: { title: string }) {
-  return <HStack spacing={7} frame={{ maxWidth: 'infinity' }} padding={13}
-    background={{ style: '#0064CC', shape: 'capsule' }}>
-    <Image systemName="square.and.arrow.down" font={15} foregroundStyle="white" />
-    <Text font={15} fontWeight="semibold" foregroundStyle="white">{title}</Text>
+async function install(item: DirectoryPlugin) {
+  const host = sourceHost(item.url)
+  if (!host) return
+  const ok = await Dialog.confirm({
+    title: '导入插件', message: `从 ${host} 导入「${item.name}」？\n仅导入你信任的第三方脚本。`,
+    confirmLabel: '导入', cancelLabel: '取消',
+  })
+  if (ok) await Safari.openURL(Script.createImportScriptsURLScheme([item.url]))
+}
+
+function Brand() {
+  return <HStack spacing={10} padding={{ horizontal: 14, vertical: 11 }} frame={wide}
+    background={{ style: surface, shape: card }} overlay={outline()}>
+    <Logo size={40} />
+    <VStack alignment="leading" spacing={1}>
+      <Text font={19} fontWeight="heavy" foregroundStyle={blue}>ScriptingHub</Text>
+      <Text font={10} fontWeight="medium" fontDesign="monospaced" kerning={1.4} foregroundStyle={muted}>PLUGIN INDEX</Text>
+    </VStack>
+    <Spacer minLength={0} />
+    <Link url={SITE_URL} accessibilityLabel="打开 ScriptingHub 网站">
+      <Image systemName="arrow.up.right" font={14} fontWeight="semibold" foregroundStyle={ink} frame={{ width: 40, height: 40 }}
+        background={{ style: surface, shape: 'circle' }} overlay={<RoundedRectangle cornerRadius={20} stroke={{ shapeStyle: line, strokeStyle: { lineWidth: 1 } }} />} />
+    </Link>
   </HStack>
 }
 
+function Hero({ config, total, matches, popular, busy, offline }: {
+  config: SiteConfig; total: number | null; matches: number; popular: boolean; busy: boolean; offline: boolean
+}) {
+  const count = busy && total === null ? '正在同步…' : total === null ? '未连接' : `${matches}/${total} 个插件${offline ? ' · 离线' : ''}`
+  return <VStack alignment="leading" spacing={12} padding={22} frame={wide}
+    background={{ style: heroFill, shape: card }} overlay={outline()}>
+    <Text font={11} fontWeight="bold" fontDesign="monospaced" kerning={1.2} foregroundStyle={blue}
+      padding={{ horizontal: 10, vertical: 4 }} background={{ style: blueWash, shape: 'capsule' }}>COMMUNITY SCRIPT REGISTRY</Text>
+    <Text font={32} fontWeight="heavy" foregroundStyle={ink} minScaleFactor={0.7}>{config.title}</Text>
+    <Text font={15} foregroundStyle={muted} lineSpacing={3}>{config.subtitle}</Text>
+    <VStack spacing={8} padding={{ top: 6 }}>
+      <StatPill title={count} />
+      <StatPill title={popular ? '按热门排序' : '按最新排序'} />
+    </VStack>
+  </VStack>
+}
+
+function PluginMeta({ item }: { item: DirectoryPlugin }) {
+  const date = formatDate(item.time)
+  const meta = [item.version ? `v${item.version}` : '', date ? `更新于 ${date}` : '暂无更新时间'].filter(Boolean).join(' · ')
+  return <Text font={12} fontWeight="medium" foregroundStyle={muted} monospacedDigit lineLimit={1}>{meta}</Text>
+}
+
+function PluginCard({ item, popular }: { item: DirectoryPlugin; popular: boolean }) {
+  return <VStack alignment="leading" spacing={14} padding={20} frame={wide}
+    background={{ style: surface, shape: card }} overlay={outline()}>
+    <NavigationLink buttonStyle="plain" destination={<PluginDetail item={item} />}>
+      <VStack alignment="leading" spacing={14} frame={wide}>
+        <HStack spacing={14}>
+          <SymbolTile name={item.symbol} />
+          <VStack alignment="leading" spacing={4}>
+            <Text font={17} fontWeight="bold" foregroundStyle={ink} lineLimit={2}>{item.name}</Text>
+            <Text font={12} fontWeight="semibold" foregroundStyle={muted} lineLimit={1}>{item.author || '脚本作者'}</Text>
+          </VStack>
+          <Spacer minLength={4} />
+          {popular && item.rank !== null ? <SoftPill title={`#${item.rank}`} /> : null}
+        </HStack>
+        {item.description ? <Text font={14} foregroundStyle={muted} lineLimit={3} lineSpacing={3} multilineTextAlignment="leading">{item.description}</Text> : null}
+      </VStack>
+    </NavigationLink>
+    <Divider />
+    <HStack spacing={8}>
+      <PluginMeta item={item} />
+      <Spacer minLength={6} />
+      {sourceHost(item.url) ? <Button buttonStyle="plain" action={() => install(item)}><SoftPill title="安装" /></Button> : null}
+    </HStack>
+  </VStack>
+}
+
+function Section({ title, children }: { title: string; children: any }) {
+  return <VStack alignment="leading" spacing={9} padding={20} frame={wide} background={{ style: surface, shape: card }} overlay={outline()}>
+    <Text font={15} fontWeight="bold" foregroundStyle={ink}>{title}</Text>
+    {children}
+  </VStack>
+}
+
 function PluginDetail({ item }: { item: DirectoryPlugin }) {
-  const [confirmed, setConfirmed] = useState(false)
   const host = sourceHost(item.url)
   return <ScrollView navigationTitle="插件详情" navigationBarTitleDisplayMode="inline" background={paper}>
     <VStack alignment="leading" spacing={12} padding={16} frame={{ maxWidth: 680 }}>
-      <VStack alignment="leading" spacing={13} padding={19} frame={{ maxWidth: 'infinity', alignment: 'leading' }}
-        background={{ style: heroFill, shape: rounded }}>
-        <HStack spacing={13}>
-          <SymbolTile name={item.symbol} size={61} />
+      <VStack alignment="leading" spacing={14} padding={22} frame={wide} background={{ style: heroFill, shape: card }} overlay={outline()}>
+        <HStack spacing={14}>
+          <SymbolTile name={item.symbol} size={64} />
           <VStack alignment="leading" spacing={4}>
-            <Text font={11} fontWeight="bold" foregroundStyle={blue}>SCRIPTING PLUGIN</Text>
-            <Text font="title2" fontWeight="bold" foregroundStyle={ink}>{item.name}</Text>
-            <Text font="subheadline" foregroundStyle={muted}>{item.author || '脚本作者'}</Text>
+            <Text font={10} fontWeight="bold" fontDesign="monospaced" kerning={1.2} foregroundStyle={blue}>SCRIPTING PLUGIN</Text>
+            <Text font={22} fontWeight="heavy" foregroundStyle={ink}>{item.name}</Text>
+            <Text font={13} fontWeight="semibold" foregroundStyle={muted}>{item.author || '脚本作者'}</Text>
           </VStack>
           <Spacer minLength={0} />
         </HStack>
         <PluginMeta item={item} />
-        {host ? (confirmed ?
-          <Link url={Script.createImportScriptsURLScheme([item.url])}><InstallLabel title="打开 Scripting 导入" /></Link> :
-          <Button buttonStyle="plain" action={async () => {
-            setConfirmed(await Dialog.confirm({ title: '确认安装插件', message: `从 ${host} 导入「${item.name}」？仅导入你信任的第三方脚本。`, confirmLabel: '继续', cancelLabel: '取消' }))
-          }}><InstallLabel title="安装" /></Button>) : null}
+        {host ? <Button buttonStyle="plain" action={() => install(item)}>
+          <HStack spacing={7} frame={{ maxWidth: 'infinity' }} padding={{ vertical: 14 }} background={{ style: blue, shape: 'capsule' }}>
+            <Image systemName="square.and.arrow.down" font={15} fontWeight="semibold" foregroundStyle="white" />
+            <Text font={16} fontWeight="bold" foregroundStyle="white">安装到 Scripting</Text>
+          </HStack>
+        </Button> : null}
       </VStack>
-      <VStack alignment="leading" spacing={9} padding={17} frame={{ maxWidth: 'infinity', alignment: 'leading' }}
-        background={{ style: surface, shape: rounded }}>
-        <Text font="headline" foregroundStyle={ink}>插件简介</Text>
-        <Text font="body" foregroundStyle={muted} textSelection={true} lineSpacing={3}>{item.description || '暂无简介'}</Text>
-      </VStack>
-      <VStack alignment="leading" spacing={7} padding={17} frame={{ maxWidth: 'infinity', alignment: 'leading' }}
-        background={{ style: surface, shape: rounded }}>
-        <Text font="headline" foregroundStyle={ink}>资源来源</Text>
-        <Text font="footnote" foregroundStyle={muted} textSelection={true}>{host ? item.url : '此条目无可用的 HTTPS 导入链接。'}</Text>
-      </VStack>
+      <Section title="插件简介">
+        <Text font={15} foregroundStyle={muted} textSelection={true} lineSpacing={4}>{item.description || '暂无简介'}</Text>
+      </Section>
+      <Section title="资源来源">
+        <Text font={12} fontDesign="monospaced" foregroundStyle={muted} textSelection={true}
+          padding={12} frame={wide} background={{ style: soft, shape: { type: 'rect', cornerRadius: 12, style: 'continuous' } }}>
+          {host ? item.url : '此条目没有可用的 HTTPS 导入链接。'}
+        </Text>
+        {host ? <Button buttonStyle="plain" action={async () => { await Pasteboard.setString(item.url) }}><SoftPill title="复制链接" /></Button> : null}
+      </Section>
     </VStack>
   </ScrollView>
 }
@@ -143,6 +173,7 @@ function PluginDetail({ item }: { item: DirectoryPlugin }) {
 function DirectoryView() {
   const dismiss = Navigation.useDismiss()
   const [directory, setDirectory] = useState<Directory | null>(cachedDirectory())
+  const [config, setConfig] = useState<SiteConfig>(cachedConfig())
   const [busy, setBusy] = useState(true)
   const [offline, setOffline] = useState(false)
   const [sort, setSort] = useState<string>(Script.queryParameters?.mode === 'popular' ? 'popular' : 'latest')
@@ -151,6 +182,7 @@ function DirectoryView() {
 
   async function reload() {
     setBusy(true)
+    fetchConfig().then(setConfig).catch(() => { /* keep cached text */ })
     try {
       setDirectory(await fetchDirectory())
       setOffline(false)
@@ -173,33 +205,30 @@ function DirectoryView() {
   return <ScrollView navigationTitle="ScriptingHub" navigationBarTitleDisplayMode="inline" background={paper}
     toolbar={{ cancellationAction: <Button title="关闭" action={dismiss} /> }}
     refreshable={reload} scrollDismissesKeyboard="interactively">
-    <LazyVStack alignment="leading" spacing={12} padding={16} frame={{ maxWidth: 680 }}>
-      <Hero directory={directory} matches={matches.length} popular={popular} busy={busy} offline={offline} />
-      <VStack spacing={9}>
-        <HStack spacing={8} padding={{ horizontal: 13, vertical: 11 }} background={{ style: surface, shape: 'capsule' }}>
-          <Image systemName="magnifyingglass" font={14} foregroundStyle={muted} accessibilityHidden={true} />
-          <TextField title="搜索插件、作者或简介" value={query} onChanged={updateQuery} textFieldStyle="plain"
-            autocorrectionDisabled={true} submitLabel="search" />
-          {query ? <Button title="清除搜索" systemImage="xmark.circle.fill" labelStyle="iconOnly" buttonStyle="plain" action={() => updateQuery('')} /> : null}
-        </HStack>
-        <Picker title="排序" value={sort} onChanged={(value: string) => { setSort(value); setLimit(24) }} pickerStyle="segmented">
-          <Text tag="latest">最新</Text>
-          <Text tag="popular">热门</Text>
-        </Picker>
-      </VStack>
-      <Text font="headline" foregroundStyle={ink} padding={{ top: 3 }}>
-        {needle ? `搜索结果 · ${matches.length}` : popular ? '热门插件' : '最新插件'}
-      </Text>
-      {!directory && busy ? <ProgressView title="正在同步目录" /> : null}
+    <LazyVStack alignment="leading" spacing={14} padding={16} frame={{ maxWidth: 680 }}>
+      <Brand />
+      <Hero config={config} total={directory?.items.length ?? null} matches={matches.length} popular={popular} busy={busy} offline={offline} />
+      <HStack spacing={8} padding={{ horizontal: 18, vertical: 13 }} background={{ style: surface, shape: 'capsule' }}
+        overlay={<RoundedRectangle cornerRadius={99} stroke={{ shapeStyle: line, strokeStyle: { lineWidth: 1 } }} />}>
+        <TextField title="搜索插件、组件或作者..." value={query} onChanged={updateQuery} textFieldStyle="plain"
+          autocorrectionDisabled={true} submitLabel="search" />
+        {query
+          ? <Button title="清除搜索" systemImage="xmark.circle.fill" labelStyle="iconOnly" buttonStyle="plain" foregroundStyle={muted} action={() => updateQuery('')} />
+          : <Image systemName="magnifyingglass" font={15} foregroundStyle={muted} accessibilityHidden={true} />}
+      </HStack>
+      <Picker title="排序" value={sort} onChanged={(value: string) => { setSort(value); setLimit(24) }} pickerStyle="segmented">
+        <Text tag="latest">最新</Text>
+        <Text tag="popular">热门</Text>
+      </Picker>
+      {needle ? <Text font={13} fontWeight="semibold" foregroundStyle={muted}>{`找到 ${matches.length} 个插件`}</Text> : null}
+      {!directory && busy ? <ProgressView title="正在同步插件" /> : null}
       {!directory && offline && !busy ? <Button title="连接失败，点按重试" systemImage="arrow.clockwise" action={reload} /> : null}
-      {directory && !matches.length ? <Text foregroundStyle={muted} padding={12}>{needle ? '未找到匹配的插件' : '暂无插件'}</Text> : null}
-      {matches.slice(0, limit).map((item, index) => <VStack key={item.id} spacing={0} clipShape={rounded} background={{ style: surface, shape: rounded }}>
-        <PluginCard item={item} color={accents[index % accents.length]} popular={popular} />
-      </VStack>)}
+      {directory && !matches.length ? <Text font={15} foregroundStyle={muted} padding={12}>{needle ? `没有找到和“${query.trim()}”相关的插件` : '暂无插件'}</Text> : null}
+      {matches.slice(0, limit).map(item => <PluginCard key={item.id} item={item} popular={popular} />)}
       {limit < matches.length ? <Button title={`载入更多 · ${limit}/${matches.length}`} action={() => setLimit(limit + 24)} /> : null}
       <VStack alignment="leading" spacing={10} padding={{ vertical: 12 }}>
         <Button title="预览桌面小组件" systemImage="rectangle.on.rectangle" action={async () => { await Widget.preview({ family: 'systemMedium' }) }} />
-        <Text font="caption" foregroundStyle={muted}>内容来自互联网，版权归原作者所有。</Text>
+        <Text font={12} foregroundStyle={muted}>{config.warning || '内容来自互联网，版权归原作者所有。'}</Text>
       </VStack>
     </LazyVStack>
   </ScrollView>
